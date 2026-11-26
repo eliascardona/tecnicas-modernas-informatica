@@ -1,0 +1,663 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+
+#define NOMBRE_ARCHIVO "tspgr21"
+#define NUMERO_CIUDADES 21
+#define TAMANO_CADENA 256
+
+
+/* Estructura principal del problema TSP */
+typedef struct {
+
+    char nombre[128];
+    char tipo[32];
+
+    unsigned int dimension;
+
+    char tipo_pesos[32];
+    char formato_pesos[32];
+
+    unsigned int distancias[NUMERO_CIUDADES][NUMERO_CIUDADES];
+
+} TSP;
+
+
+/* Funciones de presentacion */
+void pintarEncabezado();
+void pintarSaltoDeLinea();
+void pintarSaltoDeLineaDoble();
+void pintarInstrucciones();
+
+/* Funciones de archivos */
+FILE *abrirArchivo(int argc, char *argv[]);
+int interpretarEncabezado(FILE *archivo, TSP *instancia);
+int leerSeccionDistancias(FILE *archivo, TSP *instancia);
+
+/* Funciones de procesamiento */
+int leerValor(FILE *archivo, unsigned int *valor);
+
+int cargarMatrizCompleta(FILE *archivo, TSP *instancia);
+int cargarMatrizInferior(FILE *archivo, TSP *instancia);
+int cargarMatrizSuperior(FILE *archivo, TSP *instancia);
+
+/* Funciones de consulta y presentacion */
+unsigned int obtenerDistancia(
+    TSP *instancia,
+    unsigned int ciudad_origen,
+    unsigned int ciudad_destino
+);
+
+void mostrarInformacion(TSP *instancia);
+void pintarMatriz(TSP *instancia);
+
+
+/* PROGRAMA PRINCIPAL */
+int main(int argc, char *argv[]) {
+
+    pintarEncabezado();
+    pintarInstrucciones();
+
+    TSP instancia = {0};
+
+    FILE *archivo = abrirArchivo(argc, argv);
+
+    if (archivo == NULL) {
+
+        printf("ERROR: No se pudo abrir el archivo de entrada.\n");
+
+        return EXIT_FAILURE;
+    }
+
+    pintarSaltoDeLinea();
+
+    printf("Archivo abierto correctamente.\n");
+
+    /* Interpretar el encabezado TSPLIB */
+    if (!interpretarEncabezado(archivo, &instancia)) {
+
+        printf("ERROR: No se pudo interpretar el encabezado.\n");
+
+        fclose(archivo);
+
+        return EXIT_FAILURE;
+    }
+
+    /* Leer y construir la matriz de distancias */
+    if (!leerSeccionDistancias(archivo, &instancia)) {
+
+        printf("ERROR: No se pudo leer la matriz de distancias.\n");
+
+        fclose(archivo);
+
+        return EXIT_FAILURE;
+    }
+
+    fclose(archivo);
+
+    pintarSaltoDeLineaDoble();
+
+    mostrarInformacion(&instancia);
+
+    pintarSaltoDeLineaDoble();
+
+    pintarMatriz(&instancia);
+
+    pintarSaltoDeLineaDoble();
+
+    /*
+        A PARTIR DE ESTE PUNTO PUEDES IMPLEMENTAR
+        CUALQUIER ALGORITMO PARA RESOLVER EL TSP.
+
+        Ejemplos:
+
+        resolverGreedy(&instancia);
+        resolverFuerzaBruta(&instancia);
+        resolverProgramacionDinamica(&instancia);
+
+        Cada algoritmo puede acceder a:
+
+        instancia.dimension
+        instancia.distancias
+
+        Tambien puede consultar distancias mediante:
+
+        obtenerDistancia(&instancia, ciudad1, ciudad2);
+    */
+
+    return EXIT_SUCCESS;
+}
+
+
+/* FUNCIONES DE PRESENTACION */
+
+void pintarEncabezado() {
+
+    printf("UNIVERSIDAD AUTONOMA DE AGUASCALIENTES\n");
+    printf("LITC - 9°\n");
+    printf("ASIGNATURA: TEORIA DE TECNICAS MODERNAS DE INFORMATICA\n");
+    printf("ALUMNO: ELIAS EDUARDO CARDONA RODRIGUEZ\n\n");
+
+    printf("PROBLEMA DEL VIAJERO - TSP\n\n");
+}
+
+
+void pintarSaltoDeLinea() {
+    printf("\n");
+}
+
+
+void pintarSaltoDeLineaDoble() {
+    printf("\n\n");
+}
+
+
+void pintarInstrucciones() {
+
+    pintarSaltoDeLinea();
+
+    printf("\tMENU\n");
+    printf(" Instancia: GR21\n");
+    printf(" Numero de ciudades: %u\n", NUMERO_CIUDADES);
+}
+
+
+/* FUNCIONES DE ARCHIVOS */
+
+/*
+    Abre el archivo de entrada.
+
+    Si se proporciona un argumento:
+
+        ./tsp tspgr21.txt
+
+    Se utiliza directamente ese archivo.
+
+    Si no se proporcionan argumentos, se buscan:
+
+        tspgr21.tsp
+        tspgr21.txt
+        tspgr21
+*/
+FILE *abrirArchivo(int argc, char *argv[]) {
+
+    FILE *archivo = NULL;
+
+    if (argc > 1) {
+
+        archivo = fopen(argv[1], "r");
+
+        return archivo;
+    }
+
+    const char *extensiones[] = {
+        ".tsp",
+        ".txt",
+        ""
+    };
+
+    char nombre_archivo[128];
+
+    for (unsigned int i = 0; i < 3; i++) {
+
+        snprintf(
+            nombre_archivo,
+            sizeof(nombre_archivo),
+            "%s%s",
+            NOMBRE_ARCHIVO,
+            extensiones[i]
+        );
+
+        archivo = fopen(nombre_archivo, "r");
+
+        if (archivo != NULL) {
+
+            printf("Archivo seleccionado: %s\n", nombre_archivo);
+
+            return archivo;
+        }
+    }
+
+    return NULL;
+}
+
+
+/*
+    Interpreta los metadatos del encabezado TSPLIB.
+
+    Obtiene:
+        NAME
+        TYPE
+        DIMENSION
+        EDGE_WEIGHT_TYPE
+        EDGE_WEIGHT_FORMAT
+
+    La lectura termina al encontrar EDGE_WEIGHT_SECTION.
+*/
+int interpretarEncabezado(FILE *archivo, TSP *instancia) {
+
+    char linea[TAMANO_CADENA];
+
+    int seccion_encontrada = 0;
+
+    while (fgets(linea, sizeof(linea), archivo) != NULL) {
+
+        /* Identificar el comienzo de los datos */
+        if (strcmp(
+                linea,
+                "EDGE_WEIGHT_SECTION\n"
+            ) == 0 ||
+            strcmp(
+                linea,
+                "EDGE_WEIGHT_SECTION\r\n"
+            ) == 0 ||
+            strcmp(
+                linea,
+                "EDGE_WEIGHT_SECTION"
+            ) == 0) {
+
+            seccion_encontrada = 1;
+
+            break;
+        }
+
+        char *separador = strchr(linea, ':');
+
+        if (separador == NULL) {
+            continue;
+        }
+
+        *separador = '\0';
+
+        char *clave = linea;
+        char *valor = separador + 1;
+
+        /* Eliminar espacios al inicio de la clave */
+        while (isspace((unsigned char)*clave)) {
+            clave++;
+        }
+
+        /* Eliminar espacios al inicio del valor */
+        while (isspace((unsigned char)*valor)) {
+            valor++;
+        }
+
+        /* Eliminar espacios al final de la clave */
+        char *fin = clave + strlen(clave);
+
+        while (fin > clave && isspace((unsigned char)*(fin - 1))) {
+            *(--fin) = '\0';
+        }
+
+        /* Eliminar saltos de linea y espacios finales del valor */
+        valor[strcspn(valor, "\r\n")] = '\0';
+
+        fin = valor + strlen(valor);
+
+        while (fin > valor && isspace((unsigned char)*(fin - 1))) {
+            *(--fin) = '\0';
+        }
+
+        if (strcmp(clave, "NAME") == 0) {
+
+            snprintf(
+                instancia->nombre,
+                sizeof(instancia->nombre),
+                "%s",
+                valor
+            );
+
+        } else if (strcmp(clave, "TYPE") == 0) {
+
+            snprintf(
+                instancia->tipo,
+                sizeof(instancia->tipo),
+                "%s",
+                valor
+            );
+
+        } else if (strcmp(clave, "DIMENSION") == 0) {
+
+            char *fin_numero;
+
+            errno = 0;
+
+            unsigned long dimension = strtoul(
+                valor,
+                &fin_numero,
+                10
+            );
+
+            if (errno != 0 ||
+                fin_numero == valor ||
+                *fin_numero != '\0' ||
+                dimension != NUMERO_CIUDADES) {
+
+                printf(
+                    "ERROR: La dimension debe ser exactamente %u.\n",
+                    NUMERO_CIUDADES
+                );
+
+                return 0;
+            }
+
+            instancia->dimension = (unsigned int)dimension;
+
+        } else if (strcmp(clave, "EDGE_WEIGHT_TYPE") == 0) {
+
+            snprintf(
+                instancia->tipo_pesos,
+                sizeof(instancia->tipo_pesos),
+                "%s",
+                valor
+            );
+
+        } else if (strcmp(clave, "EDGE_WEIGHT_FORMAT") == 0) {
+
+            snprintf(
+                instancia->formato_pesos,
+                sizeof(instancia->formato_pesos),
+                "%s",
+                valor
+            );
+        }
+    }
+
+    if (!seccion_encontrada) {
+        return 0;
+    }
+
+    if (instancia->dimension != NUMERO_CIUDADES) {
+        return 0;
+    }
+
+    if (strcmp(instancia->tipo, "TSP") != 0) {
+
+        printf("ERROR: El tipo de problema no es TSP.\n");
+
+        return 0;
+    }
+
+    if (strcmp(instancia->tipo_pesos, "EXPLICIT") != 0) {
+
+        printf("ERROR: Solo se admite EDGE_WEIGHT_TYPE EXPLICIT.\n");
+
+        return 0;
+    }
+
+    return 1;
+}
+
+
+/* FUNCIONES DE LECTURA DE DISTANCIAS */
+
+/*
+    Lee un valor numerico del archivo.
+
+    Los valores se leen como cadenas para detectar
+    posibles errores de formato y el marcador EOF.
+*/
+int leerValor(FILE *archivo, unsigned int *valor) {
+
+    char token[64];
+
+    if (fscanf(archivo, "%63s", token) != 1) {
+        return 0;
+    }
+
+    char *fin;
+
+    errno = 0;
+
+    unsigned long numero = strtoul(token, &fin, 10);
+
+    if (errno != 0 ||
+        fin == token ||
+        *fin != '\0' ||
+        numero > UINT_MAX) {
+
+        return 0;
+    }
+
+    *valor = (unsigned int)numero;
+
+    return 1;
+}
+
+
+/*
+    Carga una matriz completa.
+
+    FULL_MATRIX almacena todos los valores
+    de la matriz, incluyendo ambas mitades.
+*/
+int cargarMatrizCompleta(FILE *archivo, TSP *instancia) {
+
+    unsigned int n = instancia->dimension;
+
+    for (unsigned int i = 0; i < n; i++) {
+
+        for (unsigned int j = 0; j < n; j++) {
+
+            unsigned int valor;
+
+            if (!leerValor(archivo, &valor)) {
+                return 0;
+            }
+
+            instancia->distancias[i][j] = valor;
+        }
+    }
+
+    return 1;
+}
+
+
+/*
+    Carga una matriz triangular inferior.
+
+    Admite:
+        LOWER_DIAG_ROW
+        LOWER_ROW
+
+    Reconstruye la mitad superior aprovechando
+    la simetria de la matriz.
+*/
+int cargarMatrizInferior(FILE *archivo, TSP *instancia) {
+
+    unsigned int n = instancia->dimension;
+
+    int incluir_diagonal =
+        strcmp(instancia->formato_pesos, "LOWER_DIAG_ROW") == 0;
+
+    for (unsigned int i = 0; i < n; i++) {
+
+        unsigned int limite = incluir_diagonal ? i + 1 : i;
+
+        for (unsigned int j = 0; j < limite; j++) {
+
+            unsigned int valor;
+
+            if (!leerValor(archivo, &valor)) {
+                return 0;
+            }
+
+            instancia->distancias[i][j] = valor;
+
+            /* Reconstruccion de la matriz simetrica */
+            instancia->distancias[j][i] = valor;
+        }
+    }
+
+    return 1;
+}
+
+
+/*
+    Carga una matriz triangular superior.
+
+    Admite:
+        UPPER_DIAG_ROW
+        UPPER_ROW
+
+    Reconstruye la mitad inferior aprovechando
+    la simetria de la matriz.
+*/
+int cargarMatrizSuperior(FILE *archivo, TSP *instancia) {
+
+    unsigned int n = instancia->dimension;
+
+    int incluir_diagonal =
+        strcmp(instancia->formato_pesos, "UPPER_DIAG_ROW") == 0;
+
+    for (unsigned int i = 0; i < n; i++) {
+
+        unsigned int inicio = incluir_diagonal ? i : i + 1;
+
+        for (unsigned int j = inicio; j < n; j++) {
+
+            unsigned int valor;
+
+            if (!leerValor(archivo, &valor)) {
+                return 0;
+            }
+
+            instancia->distancias[i][j] = valor;
+
+            /* Reconstruccion de la matriz simetrica */
+            instancia->distancias[j][i] = valor;
+        }
+    }
+
+    return 1;
+}
+
+
+/*
+    Selecciona la funcion de lectura correspondiente
+    al formato declarado en el encabezado.
+*/
+int leerSeccionDistancias(FILE *archivo, TSP *instancia) {
+
+    if (strcmp(instancia->formato_pesos, "FULL_MATRIX") == 0) {
+
+        return cargarMatrizCompleta(archivo, instancia);
+
+    } else if (
+        strcmp(instancia->formato_pesos, "LOWER_DIAG_ROW") == 0 ||
+        strcmp(instancia->formato_pesos, "LOWER_ROW") == 0
+    ) {
+
+        return cargarMatrizInferior(archivo, instancia);
+
+    } else if (
+        strcmp(instancia->formato_pesos, "UPPER_DIAG_ROW") == 0 ||
+        strcmp(instancia->formato_pesos, "UPPER_ROW") == 0
+    ) {
+
+        return cargarMatrizSuperior(archivo, instancia);
+    }
+
+    printf(
+        "ERROR: Formato de matriz no soportado: %s\n",
+        instancia->formato_pesos
+    );
+
+    return 0;
+}
+
+
+/* FUNCIONES DE CONSULTA Y PRESENTACION */
+
+/*
+    Consulta la distancia entre dos ciudades.
+
+    Los indices comienzan en cero.
+
+    Ciudad 1 = indice 0.
+    Ciudad 2 = indice 1.
+    Ciudad 21 = indice 20.
+*/
+unsigned int obtenerDistancia(
+    TSP *instancia,
+    unsigned int ciudad_origen,
+    unsigned int ciudad_destino
+) {
+
+    if (ciudad_origen >= instancia->dimension ||
+        ciudad_destino >= instancia->dimension) {
+
+        printf("ERROR: Indice de ciudad fuera de rango.\n");
+
+        return 0;
+    }
+
+    return instancia->distancias[ciudad_origen][ciudad_destino];
+}
+
+
+/*
+    Muestra la informacion general de la instancia.
+*/
+void mostrarInformacion(TSP *instancia) {
+
+    printf("\tINFORMACION DE LA INSTANCIA\n\n");
+
+    printf(" Nombre: %s\n", instancia->nombre);
+    printf(" Tipo: %s\n", instancia->tipo);
+
+    printf(" Numero de ciudades: %u\n", instancia->dimension);
+
+    printf(" Tipo de pesos: %s\n", instancia->tipo_pesos);
+
+    printf(" Formato original: %s\n", instancia->formato_pesos);
+
+    printf(
+        " Elementos de la matriz: %u\n",
+        instancia->dimension * instancia->dimension
+    );
+
+    printf(
+        " Memoria de la matriz: %zu bytes\n",
+        sizeof(instancia->distancias)
+    );
+}
+
+
+/*
+    Imprime la matriz completa de distancias.
+*/
+void pintarMatriz(TSP *instancia) {
+
+    unsigned int n = instancia->dimension;
+
+    printf("\tMATRIZ DE DISTANCIAS\n\n");
+
+    printf("      ");
+
+    for (unsigned int j = 0; j < n; j++) {
+        printf("%6u", j);
+    }
+
+    pintarSaltoDeLinea();
+
+    for (unsigned int i = 0; i < n; i++) {
+
+        printf("%5u ", i);
+
+        for (unsigned int j = 0; j < n; j++) {
+
+            printf(
+                "%6u",
+                obtenerDistancia(instancia, i, j)
+            );
+        }
+
+        pintarSaltoDeLinea();
+    }
+}
+

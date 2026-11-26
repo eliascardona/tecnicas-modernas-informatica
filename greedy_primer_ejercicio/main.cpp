@@ -7,13 +7,16 @@ void pintarEncabezado();
 void pintarSaltoDeLinea();
 void pintarSaltoDeLineaDoble();
 void mostrarOpciones();
-void sinRestricciones();
+void ejecucionCompletaDelGreedy();
+unsigned int encontrarMaximo(int arr[], int n);
 void pintarInstrucciones();
 
 
 int main() {
     pintarEncabezado();
     pintarInstrucciones();
+
+    ejecucionCompletaDelGreedy();
 
     return 0;
 }
@@ -24,7 +27,7 @@ void pintarEncabezado() {
     printf("LITC - 9°\n");
     printf("ASIGNATURA: TEORIA DE TECNICAS MODERNAS DE INFORMATICA\n");
     printf("ALUMNO: ELIAS EDUARDO CARDONA RODRIGUEZ\n\n");
-    printf("Ejercicio del dia 7 de septiembre - Familia en el cine\n\n");
+    printf("Ejercicio del dia 1 de octubre - Problema del cambio\n\n");
 }
 
 
@@ -40,48 +43,100 @@ void pintarSaltoDeLineaDoble() {
 
 void pintarInstrucciones() {
     pintarSaltoDeLinea();
-	printf("\tMENU\n");
-	printf(" Monedas disponibles:        \n");
-	printf(" 25, 20, 15, 10, 7, 5, 3, 1  \n");
-	printf(" Ingrese el cambio a entregar: ");
+    printf("\tPROBLEMA DEL CAMBIO\n");
+    printf(" Monedas disponibles:\n");
+    printf(" 25, 20, 15, 10, 7, 5, 3, 1\n");
+    printf(" Ingrese el cambio a entregar: ");
 }
 
 
-void sinRestricciones() {
+void ejecucionCompletaDelGreedy() {
 
-    unsigned int conjunto_candidatos[NUM_MONEDAS] = {25, 20, 15, 10, 7, 5, 3, 1};
+    unsigned int conjunto_candidatos[NUM_MONEDAS] =
+        {25, 20, 15, 10, 7, 5, 3, 1};
+
     unsigned int conjunto_tabu[NUM_MONEDAS] = {0};
-    unsigned int conteo_permutaciones = 0;
 
-    pintarSaltoDeLineaDoble();
+    unsigned int cantidad_cambio;
+    unsigned int cambio_pendiente;
+    unsigned int numero_monedas = 0;
 
-    for (unsigned int i = 0; i < INTEGRANTES_FAMILIA; i++) {
+    // Solicitar la cantidad de cambio.
+    scanf("%u", &cantidad_cambio);
 
-        for (unsigned int j = 0; j < INTEGRANTES_FAMILIA; j++) {
+    cambio_pendiente = cantidad_cambio;
 
-                    if (l == i || l == j || l == k)
-                        continue;
+    /*
+     * 1. FUNCION OBJETIVO
+     * Minimizar el numero total de monedas utilizadas.
+     */
 
-                        printf("%u, %u, %u, %u, %u\n",
-                               familia[i],
-                               familia[j],
-                               familia[k],
-                               familia[l],
-                               familia[m]);
+    /*
+     * 2. CONJUNTO DE CANDIDATOS
+     * Contiene las monedas que podemos utilizar para formar el cambio.
+     */
 
-                        conteo_permutaciones++;
-                    
-                
-            }
+    /*
+     * 4. PROCEDIMIENTO DE SOLUCION
+     * Recorremos las monedas de mayor a menor y las agregamos
+     * mientras puedan formar parte del cambio pendiente.
+     */
+    for (int i = 0; i < NUM_MONEDAS && cambio_pendiente > 0; i++) {
+
+        unsigned int moneda = conjunto_candidatos[i];
+
+        /*
+         * 5. COMPLETABLE
+         * Si la moneda no supera el cambio pendiente, podemos
+         * continuar construyendo una solucion valida.
+         */
+        while (moneda <= cambio_pendiente) {
+
+            /*
+             * 6. FUNCION DE SELECCION
+             * Seleccionamos la moneda de mayor denominacion
+             * que pueda utilizarse en este momento.
+             */
+            cambio_pendiente = cambio_pendiente - moneda;
+            numero_monedas++;
+
+            /*
+             * 3. CONJUNTO TABU
+             * Una vez utilizada la moneda, la contamos como parte
+             * de la solucion y no necesitamos almacenarla nuevamente.
+             */
+            conjunto_tabu[i]++;
+
         }
+    }
 
 
     pintarSaltoDeLineaDoble();
 
-    printf(
-        "Cantidad de permutaciones validas de una familia "
-        "sentada en el cine (sin restriccion en el orden): %u\n\n",
-        conteo_permutaciones
-    );
+    printf("Solucion:\n");
+
+    for (int i = 0; i < NUM_MONEDAS; i++) {
+
+        if (conjunto_tabu[i] > 0) {
+            printf("%u centavos -> %u monedas\n",
+                   conjunto_candidatos[i],
+                   conjunto_tabu[i]);
+        }
+    }
+
+    printf("Cambio entregado: %u centavos\n", cantidad_cambio);
+    printf("Numero total de monedas: %u\n", numero_monedas);
+}
+
+
+unsigned int encontrarMaximo(int arr[], int n) {
+    int max = arr[0];
+
+    for (int i = 1; i < n; i++) {
+        if (arr[i] > max)
+            max = arr[i];
+    }
+
+    return max;
 }
 
