@@ -1,10 +1,10 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <time.h>
 
 #define NOMBRE_ARCHIVO "tspgr21"
 #define NUMERO_CIUDADES 21
@@ -25,6 +25,19 @@ typedef struct {
     unsigned int distancias[NUMERO_CIUDADES][NUMERO_CIUDADES];
 
 } TSP;
+
+/* Cada elemento representa una ciudad dentro de una ruta.
+   peso_siguiente es la distancia desde esta ciudad hasta la siguiente. */
+typedef struct {
+    unsigned int identificador;
+    unsigned int peso_siguiente;
+} CiudadSolucion;
+
+/* Una solucion contiene la ruta completa y su costo total. */
+typedef struct {
+    CiudadSolucion ciudades[NUMERO_CIUDADES];
+    unsigned long long distancia_total;
+} SolucionTSP;
 
 
 /* Funciones de presentacion */
@@ -55,9 +68,28 @@ unsigned int obtenerDistancia(
 void mostrarInformacion(TSP *instancia);
 void pintarMatriz(TSP *instancia);
 
+void calcularPesosSolucion(TSP *instancia, SolucionTSP *solucion);
+void generarSolucionAleatoria(TSP *instancia, SolucionTSP *solucion);
+void generarVecinoPorInversion(
+    TSP *instancia,
+    SolucionTSP *solucionActual,
+    SolucionTSP *solucionVecina
+);
+
+int ciudadYaExiste(
+    SolucionTSP *solucion,
+    unsigned int cantidad,
+    unsigned int identificador
+);
+
+void pintarSolucion(SolucionTSP *solucion);
+
 
 /* PROGRAMA PRINCIPAL */
 int main(int argc, char *argv[]) {
+
+    /* Inicializar el generador aleatorio una sola vez */
+    srand((unsigned int)time(NULL));
 
     pintarEncabezado();
     pintarInstrucciones();
@@ -105,31 +137,256 @@ int main(int argc, char *argv[]) {
 
     pintarSaltoDeLineaDoble();
 
-    pintarMatriz(&instancia);
+    //pintarMatriz(&instancia);
 
     pintarSaltoDeLineaDoble();
 
-    /*
-        A PARTIR DE ESTE PUNTO PUEDES IMPLEMENTAR
-        CUALQUIER ALGORITMO PARA RESOLVER EL TSP.
+    /* fin de las funciones para leer el archivo y generar la matriz */
 
-        Ejemplos:
+    SolucionTSP solucionInicial = {0};
+    SolucionTSP vecinoInversion = {0};
 
-        resolverGreedy(&instancia);
-        resolverFuerzaBruta(&instancia);
-        resolverProgramacionDinamica(&instancia);
+    /* Generar una ruta aleatoria y calcular sus distancias. */
+    generarSolucionAleatoria(&instancia, &solucionInicial);
 
-        Cada algoritmo puede acceder a:
+    printf("\nSolucion inicial aleatoria:\n");
+    //pintarSolucion(&solucionInicial);
 
-        instancia.dimension
-        instancia.distancias
+    /* Generar un vecino por inversion y recalcular sus distancias. */
+    generarVecinoPorInversion(
+        &instancia,
+        &solucionInicial,
+        &vecinoInversion
+    );
 
-        Tambien puede consultar distancias mediante:
+    printf("\nVecino por inversion de segmento:\n");
+    //pintarSolucion(&vecinoInversion);
 
-        obtenerDistancia(&instancia, ciudad1, ciudad2);
-    */
+
+    double temp_inicial = 100.0;
+    double temp_final = 72.0;
+    double temp_actual = temp_inicial;
+
+    // Factor de enfriamiento
+    double fact_enfri = 0.9;
+
+    // Cantidad de iteraciones por generación
+    unsigned int num_iteraciones = 10;
+
+    // Contador de generaciones
+    unsigned int cont = 0;
+
+    // Almacenar el mejor peso de cada generación
+    unsigned long long mejor_peso_generacion[NUMERO_CIUDADES] = {0};
+
+    do {
+
+        // Generar una nueva solución inicial aleatoria
+        generarSolucionAleatoria(&instancia, &solucionInicial);
+
+        // Inicializar el mejor peso con el costo de la solución inicial
+        mejor_peso_generacion[cont] = solucionInicial.distancia_total;
+
+        for (unsigned int i = 0; i < num_iteraciones; i++) {
+
+            // Generar una solución vecina
+            generarVecinoPorInversion(
+                &instancia,
+                &solucionInicial,
+                &vecinoInversion
+            );
+
+            // Obtener el peso de la solución vecina
+            unsigned long long peso_actual =vecinoInversion.distancia_total;
+
+            // Comparar y conservar el mejor peso
+            if (peso_actual < mejor_peso_generacion[cont]) {
+
+                if (probabilidad_formula > probabilidad_aleatoria_por_iter) {
+                    mejor_peso_generacion[cont] = peso_actual;
+                }
+            }
+        }
+
+        // Mostrar el mejor peso de la generación
+        printf(
+            "Mejor peso de la generacion [%u]: %llu\n",
+            cont,
+            mejor_peso_generacion[cont]
+        );
+
+        cont++;
+
+        // Aplicar enfriamiento
+        temp_actual = temp_actual * fact_enfri;
+
+    } while (temp_actual >= temp_final);
+
 
     return EXIT_SUCCESS;
+}
+
+
+/* FUNCIONES PARA GENERAR SOLUCIONES */
+
+/*
+    Calcula el peso de cada tramo de la ruta.
+
+    Cada ciudad guarda la distancia hacia la ciudad siguiente.
+    La ultima ciudad guarda la distancia de regreso a la primera.
+    De esta manera, la suma de los pesos representa el costo del ciclo TSP.
+*/
+void calcularPesosSolucion(TSP *instancia, SolucionTSP *solucion) {
+
+    solucion->distancia_total = 0;
+
+    for (unsigned int i = 0; i < instancia->dimension; i++) {
+
+        unsigned int siguiente = (i + 1) % instancia->dimension;
+
+        unsigned int origen = solucion->ciudades[i].identificador;
+        unsigned int destino = solucion->ciudades[siguiente].identificador;
+
+        solucion->ciudades[i].peso_siguiente = obtenerDistancia(instancia, origen, destino);
+                                               // instancia->distancias[origen][destino];  esto ocurre porque las distancias son simétricas
+
+
+        solucion->distancia_total += solucion->ciudades[i].peso_siguiente;
+    }
+}
+
+
+/* Genera una permutacion aleatoria y calcula sus pesos asociados. */
+void generarSolucionAleatoria(TSP *instancia, SolucionTSP *solucion) {
+    unsigned int identificadorAleatorio;
+    
+    /* La ciudad 0 siempre será el origen. */
+    solucion->ciudades[0].identificador = 0;
+    solucion->ciudades[0].peso_siguiente = 0;
+
+    /* Generar las demás ciudades sin repetir identificadores. */
+    for (unsigned int i = 1; i < instancia->dimension; i++) {
+
+        do {
+            identificadorAleatorio = 1 + (unsigned int)(rand() % (instancia->dimension - 1));
+
+        } while (
+            ciudadYaExiste(solucion, i, identificadorAleatorio)
+        );
+
+        solucion->ciudades[i].identificador = identificadorAleatorio;
+        solucion->ciudades[i].peso_siguiente = 0;
+    }
+
+    calcularPesosSolucion(instancia, solucion);
+}
+
+
+/*
+    Genera un vecino invirtiendo un segmento de la ruta actual.
+    Despues de modificar el orden, vuelve a calcular todos los pesos,
+    porque las distancias dependen de las ciudades consecutivas.
+*/
+void generarVecinoPorInversion(
+    TSP *instancia,
+    SolucionTSP *solucionActual,
+    SolucionTSP *solucionVecina
+) {
+
+    unsigned int inicio;
+    unsigned int fin;
+    unsigned int temporal;
+
+    /* Copiar los identificadores de la solución actual. */
+    for (unsigned int i = 0; i < instancia->dimension; i++) {
+
+        solucionVecina->ciudades[i].identificador = solucionActual->ciudades[i].identificador;
+    }
+
+    /* Seleccionar dos posiciones para delimitar el segmento. */
+    inicio = 1 + (unsigned int)(rand() % (instancia->dimension - 2));
+
+    fin = inicio + 1 + (unsigned int)(
+        rand() % (instancia->dimension - inicio - 1)
+    );
+
+    /* Invertir el segmento seleccionado. */
+    while (inicio < fin) {
+
+        temporal = solucionVecina->ciudades[inicio].identificador;
+
+        solucionVecina->ciudades[inicio].identificador = solucionVecina->ciudades[fin].identificador;
+
+        solucionVecina->ciudades[fin].identificador = temporal;
+
+        inicio++;
+        fin--;
+    }
+
+    /*
+        Verificar que la solución vecina no contenga
+        identificadores de ciudades repetidos.
+    */
+    for (unsigned int i = 0; i < instancia->dimension; i++) {
+
+        if (ciudadYaExiste(
+                solucionVecina,
+                i,
+                solucionVecina->ciudades[i].identificador
+            )) {
+
+            /* Restaurar la solución original si existe un error. */
+            for (unsigned int j = 0; j < instancia->dimension; j++) {
+
+                solucionVecina->ciudades[j].identificador =
+                    solucionActual->ciudades[j].identificador;
+            }
+
+            break;
+        }
+    }
+
+    /* Actualizar pesos y costo total de la ruta. */
+    calcularPesosSolucion(instancia, solucionVecina);
+}
+
+/*
+    Verifica si una ciudad ya existe dentro de las primeras
+    'cantidad' posiciones de una solucion.
+
+    Retorna: 1 si la ciudad ya existe o 0 si la ciudad no existe.
+*/
+int ciudadYaExiste(
+    SolucionTSP *solucion,
+    unsigned int cantidad,
+    unsigned int identificador
+) {
+
+    for (unsigned int i = 0; i < cantidad; i++) {
+
+        if (solucion->ciudades[i].identificador == identificador) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+
+/* Imprime la ruta, el peso de cada tramo y el costo total. */
+void pintarSolucion(SolucionTSP *solucion) {
+
+    for (unsigned int i = 0; i < NUMERO_CIUDADES; i++) {
+        printf(
+            "Ciudad %u -> distancia a la siguiente: %u\n",
+            solucion->ciudades[i].identificador,
+            solucion->ciudades[i].peso_siguiente
+        );
+    }
+
+    printf("Distancia total del recorrido: %llu\n",
+           solucion->distancia_total);
 }
 
 
@@ -660,4 +917,3 @@ void pintarMatriz(TSP *instancia) {
         pintarSaltoDeLinea();
     }
 }
-
