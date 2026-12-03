@@ -46,7 +46,6 @@ typedef struct {
 void pintarEncabezado();
 void pintarSaltoDeLinea();
 void pintarSaltoDeLineaDoble();
-void pintarInstrucciones();
 
 /* Funciones de archivos */
 FILE *abrirArchivo(int argc, char *argv[]);
@@ -94,7 +93,6 @@ int main(int argc, char *argv[]) {
     srand((unsigned int)time(NULL));
 
     pintarEncabezado();
-    pintarInstrucciones();
 
     TSP instancia = {0};
 
@@ -106,10 +104,6 @@ int main(int argc, char *argv[]) {
 
         return EXIT_FAILURE;
     }
-
-    pintarSaltoDeLinea();
-
-    printf("Archivo abierto correctamente.\n");
 
     /* Interpretar el encabezado TSPLIB */
     if (!interpretarEncabezado(archivo, &instancia)) {
@@ -133,15 +127,10 @@ int main(int argc, char *argv[]) {
 
     fclose(archivo);
 
-    pintarSaltoDeLineaDoble();
-
     mostrarInformacion(&instancia);
-
-    pintarSaltoDeLineaDoble();
-
-    //pintarMatriz(&instancia);
-
-    pintarSaltoDeLineaDoble();
+    pintarSaltoDeLinea();
+    // pintarMatriz(&instancia);
+    // pintarSaltoDeLineaDoble();
 
     /* fin de las funciones para leer el archivo y generar la matriz */
 
@@ -151,8 +140,6 @@ int main(int argc, char *argv[]) {
     /* Generar una ruta aleatoria y calcular sus distancias. */
     generarSolucionAleatoria(&instancia, &solucionInicial);
 
-    printf("\nSolucion inicial aleatoria:\n");
-    //pintarSolucion(&solucionInicial);
 
     /* Generar un vecino por inversion y recalcular sus distancias. */
     generarVecinoPorInversion(
@@ -161,12 +148,8 @@ int main(int argc, char *argv[]) {
         &vecinoInversion
     );
 
-    printf("\nVecino por inversion de segmento:\n");
-    //pintarSolucion(&vecinoInversion);
-
-
     double temp_inicial = 100.0;
-    double temp_final = 72.0;
+    double temp_final = 0.1;
     double temp_actual = temp_inicial;
 
     // Factor de enfriamiento
@@ -190,6 +173,7 @@ int main(int argc, char *argv[]) {
     SolucionTSP mejorSolucionGlobal = {0};
     unsigned long long mejor_peso_global = 0;
     int mejor_peso_global_inicializado = 0;
+    unsigned int indice_mejor_solucion_global = 0;
 
     do {
 
@@ -246,6 +230,8 @@ int main(int argc, char *argv[]) {
 
                 mejor_peso_global = solucionActual.distancia_total;
                 mejorSolucionGlobal = solucionActual;
+                indice_mejor_solucion_global = cont;
+
                 mejor_peso_global_inicializado = 1;
             }
         }
@@ -266,6 +252,7 @@ int main(int argc, char *argv[]) {
 
     pintarSaltoDeLineaDoble();
 
+    printf("Se selecciono a la generacion numero %u:\n", indice_mejor_solucion_global);
     printf("Mejor solucion encontrada en todo el proceso:\n");
     pintarSolucion(&mejorSolucionGlobal);
 
@@ -426,13 +413,13 @@ void pintarSolucion(SolucionTSP *solucion) {
 
     for (unsigned int i = 0; i < NUMERO_CIUDADES; i++) {
         printf(
-            "Ciudad %u -> distancia a la siguiente: %u\n",
+            "Ciudad %u -> siguiente: %u\n",
             solucion->ciudades[i].identificador,
             solucion->ciudades[i].peso_siguiente
         );
     }
 
-    printf("Distancia total del recorrido: %llu\n",
+    printf("\nDistancia total del recorrido: %llu\n",
            solucion->distancia_total);
 }
 
@@ -446,7 +433,7 @@ void pintarEncabezado() {
     printf("ASIGNATURA: TEORIA DE TECNICAS MODERNAS DE INFORMATICA\n");
     printf("ALUMNO: ELIAS EDUARDO CARDONA RODRIGUEZ\n\n");
 
-    printf("PROBLEMA DEL VIAJERO - TSP\n\n");
+    printf("PROBLEMA DEL VIAJERO - TSP - FINAL\n\n");
 }
 
 
@@ -457,16 +444,6 @@ void pintarSaltoDeLinea() {
 
 void pintarSaltoDeLineaDoble() {
     printf("\n\n");
-}
-
-
-void pintarInstrucciones() {
-
-    pintarSaltoDeLinea();
-
-    printf("\tMENU\n");
-    printf(" Instancia: GR21\n");
-    printf(" Numero de ciudades: %u\n", NUMERO_CIUDADES);
 }
 
 
