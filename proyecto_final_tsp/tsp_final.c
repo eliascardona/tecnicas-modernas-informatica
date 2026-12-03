@@ -137,26 +137,15 @@ int main(int argc, char *argv[]) {
     SolucionTSP solucionInicial = {0};
     SolucionTSP vecinoInversion = {0};
 
-    /* Generar una ruta aleatoria y calcular sus distancias. */
-    generarSolucionAleatoria(&instancia, &solucionInicial);
-
-
-    /* Generar un vecino por inversion y recalcular sus distancias. */
-    generarVecinoPorInversion(
-        &instancia,
-        &solucionInicial,
-        &vecinoInversion
-    );
-
-    double temp_inicial = 100.0;
+    double temp_inicial = 500.0;
     double temp_final = 0.1;
     double temp_actual = temp_inicial;
 
     // Factor de enfriamiento
-    double fact_enfri = 0.9;
+    double fact_enfri = 0.95;
 
     // Cantidad de iteraciones por generación
-    unsigned int num_iteraciones = 10;
+    unsigned int num_iteraciones = 90;
 
     // Contador de generaciones
     unsigned int cont = 0;
@@ -175,14 +164,14 @@ int main(int argc, char *argv[]) {
     int mejor_peso_global_inicializado = 0;
     unsigned int indice_mejor_solucion_global = 0;
 
+    // Generar una nueva solución inicial aleatoria
+    generarSolucionAleatoria(&instancia, &solucionInicial);
+
+    // La caminata de esta generación arranca en la solución inicial
+    solucionActual = solucionInicial;
+
+
     do {
-
-        // Generar una nueva solución inicial aleatoria
-        generarSolucionAleatoria(&instancia, &solucionInicial);
-
-        // La caminata de esta generación arranca en la solución inicial
-        solucionActual = solucionInicial;
-
         // Inicializar el mejor peso con el costo de la solución inicial
         mejor_peso_generacion[cont] = solucionActual.distancia_total;
 
